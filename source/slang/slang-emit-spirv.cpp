@@ -585,6 +585,11 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
     // Map a Slang IR instruction to the corresponding SPIR-V debug instruction.
     Dictionary<IRInst*, SpvInst*> m_mapIRInstToSpvDebugInst;
 
+    // Map an IRDebugSource instruction to the SPIR-V DebugCompilationUnit that owns it.
+    // IR generation emits exactly one DebugCompilationUnit per non-included source file,
+    // so the file of a global debug inst identifies its owning compilation unit.
+    Dictionary<IRInst*, SpvInst*> m_mapIRDebugSourceToCompilationUnit;
+
     /// Register that `irInst` maps to `spvInst`
     void registerInst(IRInst* irInst, SpvInst* spvInst)
     {
@@ -2373,6 +2378,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     auto moduleInst = inst->getModule()->getModuleInst();
                     if (!m_mapIRInstToSpvDebugInst.containsKey(moduleInst))
                         registerDebugInst(moduleInst, *emittedSpvInst);
+                    m_mapIRDebugSourceToCompilationUnit[source] = *emittedSpvInst;
                 }
                 return true;
             }
@@ -10586,7 +10592,18 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             return debugFuncInfo;
         }
 
-        auto scope = findDebugScope(debugFunc);
+        // The parent scope of a DebugFunction is the compilation unit of the source file
+        // the function is defined in. With `import`, functions from an imported module
+        // live in the same merged IR module as the entry point, so the module-level
+        // scope (which points at the entry point's compilation unit) would be wrong for
+        // them. Resolve the scope from the function's own file instead, and fall back to
+        // the module-level scope for sources that have no compilation unit of their own
+        // (e.g. #include'd files).
+        SpvInst* scope = nullptr;
+        if (debugFunc)
+            m_mapIRDebugSourceToCompilationUnit.tryGetValue(debugFunc->getFile(), scope);
+        if (!scope)
+            scope = findDebugScope(debugFunc);
         if (!scope)
             return nullptr;
 

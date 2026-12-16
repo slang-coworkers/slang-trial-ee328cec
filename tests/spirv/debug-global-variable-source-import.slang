@@ -39,6 +39,21 @@ float4 main(VertexOutput input) : SV_Target
 // DebugCompilationUnit as its parent scope (not the imported module's compilation unit).
 // CHECK-DAG: OpExtInst %void %{{[0-9]+}} DebugGlobalVariable {{%[0-9]+}} {{%[0-9]+}} [[SOURCE_MAIN]] %uint_0 %uint_0 [[CU_MAIN]]
 
+// The imported module has its own source file and its own compilation unit.
+// CHECK-DAG: [[MODULE_FILE:%[0-9]+]] = OpString "{{.*}}shader-utils-module.slang"
+// CHECK-DAG: [[SOURCE_MODULE:%[0-9]+]] = OpExtInst %void %{{[0-9]+}} DebugSource [[MODULE_FILE]] %{{[0-9]+}}
+// CHECK-DAG: [[CU_MODULE:%[0-9]+]] = OpExtInst %void %{{[0-9]+}} DebugCompilationUnit %uint_{{[0-9]+}} %uint_{{[0-9]+}} [[SOURCE_MODULE]] %uint_{{[0-9]+}}
+
+// Verify that the entry-point function keeps the main file's DebugCompilationUnit as
+// its parent scope.
+// CHECK-DAG: OpExtInst %void %{{[0-9]+}} DebugFunction {{%[0-9]+}} {{%[0-9]+}} [[SOURCE_MAIN]] %uint_{{[0-9]+}} %uint_{{[0-9]+}} [[CU_MAIN]]
+
+// Both functions imported from the module reference the module source (at module lines 5
+// and 12), so their DebugFunction records must use the module's compilation unit as their
+// parent scope, not the entry-point file's compilation unit.
+// CHECK-DAG: OpExtInst %void %{{[0-9]+}} DebugFunction {{%[0-9]+}} {{%[0-9]+}} [[SOURCE_MODULE]] %uint_5 %uint_{{[0-9]+}} [[CU_MODULE]]
+// CHECK-DAG: OpExtInst %void %{{[0-9]+}} DebugFunction {{%[0-9]+}} {{%[0-9]+}} [[SOURCE_MODULE]] %uint_12 %uint_{{[0-9]+}} [[CU_MODULE]]
+
 // Regression guard for shader-slang/slang#11982: an imported module used to produce a
 // duplicate, orphaned DebugSource record (the two IR-lowering producers spelled its path
 // differently, defeating hoistable dedup). There are exactly two physical source files here
